@@ -1,0 +1,14 @@
+{
+	"node": "n8n-nodes-bolna.bolnaTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"resources": {
+		"credentialDocumentation": [],
+		"primaryDocumentation": [
+			{
+				"url": "https://www.bolna.ai/docs/guides/post-call/polling-call-status-webhooks"
+			}
+		]
+	}
+}
