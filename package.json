@@ -4,6 +4,9 @@
 	"description": "n8n community node for Bolna Voice AI — make outbound calls, run batch campaigns and workflows, and react to call events",
 	"license": "MIT",
 	"homepage": "https://www.bolna.ai/docs/tutorials/n8n/overview",
+	"publishConfig": {
+		"access": "public"
+	},
 	"keywords": [
 		"n8n-community-node-package",
 		"bolna",
