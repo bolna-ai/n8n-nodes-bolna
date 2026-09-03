@@ -224,7 +224,7 @@ describe('Bolna.execute — batch resource', () => {
 			operation: 'schedule',
 			batchId: 'batch-1',
 			scheduledAt: '2026-01-01T09:00:00+05:30',
-			bypassCallGuardrails: true,
+			additionalFields: { bypassCallGuardrails: true },
 		});
 
 		await node.execute.call(ctx);
@@ -346,13 +346,15 @@ describe('Bolna.execute — agent resource', () => {
 			agentName: 'Sales Agent',
 			welcomeMessage: 'Hi there',
 			systemPrompt: 'You are a helpful sales agent.',
-			llmProvider: 'openai',
-			llmModel: 'gpt-4.1-mini',
-			synthesizerProvider: 'elevenlabs',
-			synthesizerConfig: '{"voice_id":"v1"}',
-			transcriberProvider: 'deepgram',
-			transcriberLanguage: 'en',
-			telephonyProvider: 'twilio',
+			additionalFields: {
+				llmProvider: 'openai',
+				llmModel: 'gpt-4.1-mini',
+				synthesizerProvider: 'elevenlabs',
+				synthesizerConfig: '{"voice_id":"v1"}',
+				transcriberProvider: 'deepgram',
+				transcriberLanguage: 'en',
+				telephonyProvider: 'twilio',
+			},
 		});
 
 		await node.execute.call(ctx);
@@ -371,6 +373,29 @@ describe('Bolna.execute — agent resource', () => {
 		expect(toolsConfig.synthesizer.provider_config).toEqual({ voice_id: 'v1' });
 	});
 
+	it('create applies defaults when Additional Fields is left empty', async () => {
+		const { ctx, httpRequestWithAuthentication } = createContext({
+			resource: 'agent',
+			operation: 'create',
+			agentName: 'Sales Agent',
+			welcomeMessage: 'Hi there',
+			systemPrompt: 'You are a helpful sales agent.',
+		});
+
+		await node.execute.call(ctx);
+
+		const options = httpRequestWithAuthentication.mock.calls[0][1];
+		const toolsConfig = options.body.agent_config.tasks[0].tools_config;
+		expect(toolsConfig.llm_agent.llm_config).toMatchObject({
+			provider: 'openai',
+			model: 'gpt-5.4-mini',
+		});
+		expect(toolsConfig.synthesizer.provider).toBe('elevenlabs');
+		expect(toolsConfig.transcriber.provider).toBe('deepgram');
+		expect(toolsConfig.transcriber.model).toBe('nova-3');
+		expect(toolsConfig.input.provider).toBe('plivo');
+	});
+
 	it('create falls back to the saaras transcriber model for non-deepgram providers', async () => {
 		const { ctx, httpRequestWithAuthentication } = createContext({
 			resource: 'agent',
@@ -378,13 +403,15 @@ describe('Bolna.execute — agent resource', () => {
 			agentName: 'Sales Agent',
 			welcomeMessage: 'Hi there',
 			systemPrompt: 'You are a helpful sales agent.',
-			llmProvider: 'openai',
-			llmModel: 'gpt-4.1-mini',
-			synthesizerProvider: 'elevenlabs',
-			synthesizerConfig: '{}',
-			transcriberProvider: 'sarvam',
-			transcriberLanguage: 'hi',
-			telephonyProvider: 'twilio',
+			additionalFields: {
+				llmProvider: 'openai',
+				llmModel: 'gpt-4.1-mini',
+				synthesizerProvider: 'elevenlabs',
+				synthesizerConfig: '{}',
+				transcriberProvider: 'sarvam',
+				transcriberLanguage: 'hi',
+				telephonyProvider: 'twilio',
+			},
 		});
 
 		await node.execute.call(ctx);
@@ -400,14 +427,16 @@ describe('Bolna.execute — agent resource', () => {
 			agentName: 'Sales Agent',
 			welcomeMessage: 'Hi there',
 			systemPrompt: 'Prompt',
-			llmProvider: 'openai',
-			llmModel: 'gpt-4.1-mini',
-			synthesizerProvider: 'elevenlabs',
-			synthesizerConfig: '{}',
-			transcriberProvider: 'deepgram',
-			transcriberLanguage: 'en',
-			telephonyProvider: 'twilio',
-			additionalAgentConfig: '{"agent_type":"custom"}',
+			additionalFields: {
+				llmProvider: 'openai',
+				llmModel: 'gpt-4.1-mini',
+				synthesizerProvider: 'elevenlabs',
+				synthesizerConfig: '{}',
+				transcriberProvider: 'deepgram',
+				transcriberLanguage: 'en',
+				telephonyProvider: 'twilio',
+				additionalAgentConfig: '{"agent_type":"custom"}',
+			},
 		});
 
 		await node.execute.call(ctx);

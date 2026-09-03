@@ -50,7 +50,7 @@ Create a **Bolna API** credential with your Bolna API key. Find it in the Bolna 
 
 `Batch → Create` reads the recipients CSV from an input binary field (default `data`) — wire a node upstream that produces a CSV binary (e.g. Read/Write Files, HTTP Request, or Spreadsheet File). `Workflow Campaign → Upload Entries` accepts either the same kind of binary CSV, or a JSON array of contact rows.
 
-`Agent → Create` builds a single-task conversation agent from friendly top-level fields (name, welcome message, system prompt, LLM/synthesizer/transcriber/telephony providers) and merges an **Additional Agent Config (JSON)** field into `agent_config` for anything else — webhook URL, calling guardrails, multilingual config, API tools, routes, etc. It does not expose Bolna's full nested agent schema as individual fields.
+`Agent → Create` builds a single-task conversation agent from three required fields (name, welcome message, system prompt); LLM/synthesizer/transcriber/telephony provider choices live under **Additional Fields**, along with an **Additional Agent Config (JSON)** field that merges into `agent_config` for anything else — webhook URL, calling guardrails, multilingual config, API tools, routes, etc. It does not expose Bolna's full nested agent schema as individual fields.
 
 ### Bolna Trigger node
 

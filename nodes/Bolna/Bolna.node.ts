@@ -209,15 +209,16 @@ export class Bolna implements INodeType {
 					} else if (operation === 'schedule') {
 						const batchId = this.getNodeParameter('batchId', i) as string;
 						const scheduledAt = this.getNodeParameter('scheduledAt', i) as string;
-						const bypassCallGuardrails = this.getNodeParameter(
-							'bypassCallGuardrails',
-							i,
-							false,
-						) as boolean;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
+							bypassCallGuardrails?: boolean;
+						};
 
 						const formData = new FormData();
 						formData.append('scheduled_at', normalizeUtcOffset(scheduledAt));
-						formData.append('bypass_call_guardrails', String(bypassCallGuardrails));
+						formData.append(
+							'bypass_call_guardrails',
+							String(additionalFields.bypassCallGuardrails ?? false),
+						);
 
 						responseData = await bolnaApiMultipartRequest.call(
 							this,
@@ -307,21 +308,32 @@ export class Bolna implements INodeType {
 						const agentName = this.getNodeParameter('agentName', i) as string;
 						const welcomeMessage = this.getNodeParameter('welcomeMessage', i) as string;
 						const systemPrompt = this.getNodeParameter('systemPrompt', i) as string;
-						const llmProvider = this.getNodeParameter('llmProvider', i) as string;
-						const llmModel = this.getNodeParameter('llmModel', i) as string;
-						const synthesizerProvider = this.getNodeParameter('synthesizerProvider', i) as string;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as {
+							llmProvider?: string;
+							llmModel?: string;
+							synthesizerProvider?: string;
+							synthesizerConfig?: string;
+							transcriberProvider?: string;
+							transcriberLanguage?: string;
+							telephonyProvider?: string;
+							additionalAgentConfig?: string;
+						};
+						const llmProvider = additionalFields.llmProvider ?? 'openai';
+						const llmModel = additionalFields.llmModel ?? 'gpt-5.4-mini';
+						const synthesizerProvider = additionalFields.synthesizerProvider ?? 'elevenlabs';
 						const synthesizerConfig = parseJsonParameter.call(
 							this,
-							this.getNodeParameter('synthesizerConfig', i) as string,
+							additionalFields.synthesizerConfig ??
+								'{"voice":"Nila","voice_id":"V9LCAAi4tTlqe9JadbCo","model":"eleven_turbo_v2_5"}',
 							i,
 							'Synthesizer Config',
 						);
-						const transcriberProvider = this.getNodeParameter('transcriberProvider', i) as string;
-						const transcriberLanguage = this.getNodeParameter('transcriberLanguage', i) as string;
-						const telephonyProvider = this.getNodeParameter('telephonyProvider', i) as string;
+						const transcriberProvider = additionalFields.transcriberProvider ?? 'deepgram';
+						const transcriberLanguage = additionalFields.transcriberLanguage ?? 'en';
+						const telephonyProvider = additionalFields.telephonyProvider ?? 'plivo';
 						const additionalAgentConfig = parseJsonParameter.call(
 							this,
-							this.getNodeParameter('additionalAgentConfig', i, '{}') as string,
+							additionalFields.additionalAgentConfig ?? '{}',
 							i,
 							'Additional Agent Config',
 						);

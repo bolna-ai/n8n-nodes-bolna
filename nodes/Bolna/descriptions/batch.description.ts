@@ -112,12 +112,21 @@ export const batchFields: INodeProperties[] = [
 		displayOptions: { show: { resource: ['batch'], operation: ['schedule'] } },
 	},
 	{
-		displayName: 'Bypass Call Guardrails',
-		name: 'bypassCallGuardrails',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to skip time-of-day validation for every call in this batch',
+		displayName: 'Additional Fields',
+		name: 'additionalFields',
+		type: 'collection',
+		placeholder: 'Add Field',
+		default: {},
 		displayOptions: { show: { resource: ['batch'], operation: ['schedule'] } },
+		options: [
+			{
+				displayName: 'Bypass Call Guardrails',
+				name: 'bypassCallGuardrails',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to skip time-of-day validation for every call in this batch',
+			},
+		],
 	},
 
 	// ----------------------------------
