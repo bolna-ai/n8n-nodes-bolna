@@ -1,4 +1,3 @@
-import FormData from 'form-data';
 import {
 	NodeConnectionTypes,
 	NodeOperationError,
@@ -17,7 +16,12 @@ import {
 	workflowCampaignFields,
 	workflowCampaignOperations,
 } from './descriptions/workflowCampaign.description';
-import { bolnaApiMultipartRequest, bolnaApiRawRequest, bolnaApiRequest } from './GenericFunctions';
+import {
+	bolnaApiMultipartRequest,
+	bolnaApiRawRequest,
+	bolnaApiRequest,
+	type MultipartField,
+} from './GenericFunctions';
 import { getAgents } from './listSearch/getAgents';
 import { getWorkflows } from './listSearch/getWorkflows';
 
@@ -178,22 +182,25 @@ export class Bolna implements INodeType {
 						const binaryData = this.helpers.assertBinaryData(i, binaryPropertyName);
 						const buffer = await this.helpers.getBinaryDataBuffer(i, binaryPropertyName);
 
-						const formData = new FormData();
-						formData.append('agent_id', agentId);
-						formData.append('file', buffer, {
-							filename: binaryData.fileName || 'recipients.csv',
-							contentType: binaryData.mimeType || 'text/csv',
-						});
+						const fields: MultipartField[] = [
+							{ fieldName: 'agent_id', value: agentId },
+							{
+								fieldName: 'file',
+								value: buffer,
+								filename: binaryData.fileName || 'recipients.csv',
+								contentType: binaryData.mimeType || 'text/csv',
+							},
+						];
 						if (additionalFields.fromPhoneNumbers) {
 							for (const number of additionalFields.fromPhoneNumbers
 								.split(',')
 								.map((n) => n.trim())
 								.filter(Boolean)) {
-								formData.append('from_phone_numbers', number);
+								fields.push({ fieldName: 'from_phone_numbers', value: number });
 							}
 						}
 						if (additionalFields.webhookUrl) {
-							formData.append('webhook_url', additionalFields.webhookUrl);
+							fields.push({ fieldName: 'webhook_url', value: additionalFields.webhookUrl });
 						}
 						if (additionalFields.retryConfig) {
 							const retryConfig = parseJsonParameter.call(
@@ -202,10 +209,10 @@ export class Bolna implements INodeType {
 								i,
 								'Retry Config',
 							);
-							formData.append('retry_config', JSON.stringify(retryConfig));
+							fields.push({ fieldName: 'retry_config', value: JSON.stringify(retryConfig) });
 						}
 
-						responseData = await bolnaApiMultipartRequest.call(this, 'POST', '/batches', formData);
+						responseData = await bolnaApiMultipartRequest.call(this, 'POST', '/batches', fields);
 					} else if (operation === 'schedule') {
 						const batchId = this.getNodeParameter('batchId', i) as string;
 						const scheduledAt = this.getNodeParameter('scheduledAt', i) as string;
@@ -213,18 +220,19 @@ export class Bolna implements INodeType {
 							bypassCallGuardrails?: boolean;
 						};
 
-						const formData = new FormData();
-						formData.append('scheduled_at', normalizeUtcOffset(scheduledAt));
-						formData.append(
-							'bypass_call_guardrails',
-							String(additionalFields.bypassCallGuardrails ?? false),
-						);
+						const fields: MultipartField[] = [
+							{ fieldName: 'scheduled_at', value: normalizeUtcOffset(scheduledAt) },
+							{
+								fieldName: 'bypass_call_guardrails',
+								value: String(additionalFields.bypassCallGuardrails ?? false),
+							},
+						];
 
 						responseData = await bolnaApiMultipartRequest.call(
 							this,
 							'POST',
 							`/batches/${batchId}/schedule`,
-							formData,
+							fields,
 						);
 					} else if (operation === 'get') {
 						const batchId = this.getNodeParameter('batchId', i) as string;

@@ -109,28 +109,42 @@ describe('bolnaApiRawRequest', () => {
 });
 
 describe('bolnaApiMultipartRequest', () => {
-	it('sends the form data as the body with its headers', async () => {
+	it('builds a multipart body containing each field, with a matching Content-Type boundary', async () => {
 		const { ctx, httpRequestWithAuthentication } = createContext({});
-		const formData = {
-			getHeaders: jest.fn().mockReturnValue({ 'content-type': 'multipart/form-data; boundary=x' }),
-		};
 
-		await bolnaApiMultipartRequest.call(
-			ctx as unknown as IExecuteFunctions,
-			'POST',
-			'/batches',
-			formData as never,
-		);
+		await bolnaApiMultipartRequest.call(ctx as unknown as IExecuteFunctions, 'POST', '/batches', [
+			{ fieldName: 'agent_id', value: 'agent-1' },
+			{ fieldName: 'file', value: Buffer.from('name,phone\nJane,+1'), filename: 'r.csv', contentType: 'text/csv' },
+		]);
 
-		expect(httpRequestWithAuthentication).toHaveBeenCalledWith(
-			'bolnaApi',
-			expect.objectContaining({
-				method: 'POST',
-				url: 'https://api.bolna.ai/batches',
-				body: formData,
-				headers: { 'content-type': 'multipart/form-data; boundary=x' },
-				json: true,
-			}),
-		);
+		const options = httpRequestWithAuthentication.mock.calls[0][1];
+		expect(options.method).toBe('POST');
+		expect(options.url).toBe('https://api.bolna.ai/batches');
+		expect(options.json).toBe(true);
+
+		const contentType = options.headers['Content-Type'] as string;
+		const boundaryMatch = contentType.match(/^multipart\/form-data; boundary=(.+)$/);
+		expect(boundaryMatch).not.toBeNull();
+
+		const body = (options.body as Buffer).toString('utf-8');
+		expect(body).toContain('Content-Disposition: form-data; name="agent_id"');
+		expect(body).toContain('agent-1');
+		expect(body).toContain('Content-Disposition: form-data; name="file"; filename="r.csv"');
+		expect(body).toContain('Content-Type: text/csv');
+		expect(body).toContain('name,phone\nJane,+1');
+		expect(body.trim().endsWith(`--${boundaryMatch![1]}--`)).toBe(true);
+	});
+
+	it('escapes quotes and strips CR/LF from field names and filenames', async () => {
+		const { ctx, httpRequestWithAuthentication } = createContext({});
+
+		await bolnaApiMultipartRequest.call(ctx as unknown as IExecuteFunctions, 'POST', '/batches', [
+			{ fieldName: 'file', value: Buffer.from('x'), filename: 'evil".csv\r\nX-Injected: 1' },
+		]);
+
+		const options = httpRequestWithAuthentication.mock.calls[0][1];
+		const body = (options.body as Buffer).toString('utf-8');
+		expect(body).toContain('filename="evil\\".csvX-Injected: 1"');
+		expect(body).not.toContain('\r\nX-Injected');
 	});
 });

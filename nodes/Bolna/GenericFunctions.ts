@@ -1,4 +1,4 @@
-import type FormData from 'form-data';
+import { randomUUID } from 'node:crypto';
 import type {
 	IDataObject,
 	IExecuteFunctions,
@@ -53,25 +53,62 @@ export async function bolnaApiRawRequest(
 	return this.helpers.httpRequestWithAuthentication.call(this, 'bolnaApi', options);
 }
 
+export interface MultipartField {
+	fieldName: string;
+	value: string | Buffer;
+	/** Set together with contentType to send this field as a file part. */
+	filename?: string;
+	contentType?: string;
+}
+
+/** Backslash-escapes quotes/backslashes and strips CR/LF, per RFC 2183, to keep a hostile filename or field value from injecting extra multipart parts. */
+function escapeHeaderValue(value: string): string {
+	return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, '');
+}
+
 /**
- * Bolna's /batches endpoints (create + schedule) require multipart/form-data,
- * not JSON. `form-data` ships as a transitive dependency of n8n's own HTTP
- * client stack, so it is available at runtime without this package declaring
- * its own runtime dependency.
+ * Builds a multipart/form-data body by hand instead of depending on a
+ * third-party library — verified n8n community nodes may not ship runtime
+ * dependencies.
  */
+export function buildMultipartBody(fields: MultipartField[]): { body: Buffer; contentType: string } {
+	const boundary = `n8nBolnaFormBoundary${randomUUID().replace(/-/g, '')}`;
+	const chunks: Buffer[] = [];
+
+	for (const field of fields) {
+		let head = `--${boundary}\r\nContent-Disposition: form-data; name="${escapeHeaderValue(field.fieldName)}"`;
+		if (field.filename) {
+			head += `; filename="${escapeHeaderValue(field.filename)}"`;
+		}
+		head += '\r\n';
+		if (field.contentType) {
+			head += `Content-Type: ${field.contentType}\r\n`;
+		}
+		head += '\r\n';
+
+		chunks.push(Buffer.from(head, 'utf-8'));
+		chunks.push(Buffer.isBuffer(field.value) ? field.value : Buffer.from(field.value, 'utf-8'));
+		chunks.push(Buffer.from('\r\n', 'utf-8'));
+	}
+	chunks.push(Buffer.from(`--${boundary}--\r\n`, 'utf-8'));
+
+	return { body: Buffer.concat(chunks), contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+/** Bolna's /batches endpoints (create + schedule) require multipart/form-data, not JSON. */
 export async function bolnaApiMultipartRequest(
 	this: IExecuteFunctions,
 	method: IHttpRequestMethods,
 	endpoint: string,
-	formData: FormData,
+	fields: MultipartField[],
 ): Promise<IDataObject | IDataObject[]> {
+	const { body, contentType } = buildMultipartBody(fields);
+
 	const options: IHttpRequestOptions = {
 		method,
 		url: `${BASE_URL}${endpoint}`,
-		body: formData,
-		headers: {
-			...formData.getHeaders(),
-		},
+		body,
+		headers: { 'Content-Type': contentType },
 		json: true,
 	};
 

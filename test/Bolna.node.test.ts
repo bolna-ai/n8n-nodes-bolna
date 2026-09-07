@@ -1,4 +1,3 @@
-import FormData from 'form-data';
 import type { IExecuteFunctions } from 'n8n-workflow';
 import { Bolna } from '../nodes/Bolna/Bolna.node';
 
@@ -32,6 +31,24 @@ function createContext(
 	};
 
 	return { ctx: ctx as unknown as IExecuteFunctions, httpRequestWithAuthentication };
+}
+
+/** Parses the hand-rolled multipart body built by bolnaApiMultipartRequest back into name/value pairs for assertions. */
+function parseMultipartFields(options: {
+	body: Buffer;
+	headers: Record<string, string>;
+}): Array<{ name: string; value: string }> {
+	const boundary = options.headers['Content-Type'].match(/boundary=(.+)$/)![1];
+	const text = options.body.toString('utf-8');
+	return text
+		.split(`--${boundary}`)
+		.map((part) => part.trim())
+		.filter((part) => part && part !== '--')
+		.map((part) => {
+			const name = part.match(/name="([^"]*)"/)?.[1] ?? '';
+			const value = part.split('\r\n\r\n').slice(1).join('\r\n\r\n');
+			return { name, value };
+		});
 }
 
 describe('Bolna.execute — call resource', () => {
@@ -168,7 +185,6 @@ describe('Bolna.execute — batch resource', () => {
 	const node = new Bolna();
 
 	it('create uploads the recipients CSV plus optional multipart fields', async () => {
-		const appendSpy = jest.spyOn(FormData.prototype, 'append');
 		const { ctx, httpRequestWithAuthentication } = createContext({
 			resource: 'batch',
 			operation: 'create',
@@ -187,22 +203,23 @@ describe('Bolna.execute — batch resource', () => {
 			'bolnaApi',
 			expect.objectContaining({ method: 'POST', url: 'https://api.bolna.ai/batches' }),
 		);
-		const appendedFields = appendSpy.mock.calls.map(([field, value]) => [field, value]);
-		expect(appendedFields).toEqual(
+		const options = httpRequestWithAuthentication.mock.calls[0][1];
+		const fields = parseMultipartFields(options);
+		expect(fields).toEqual(
 			expect.arrayContaining([
-				['agent_id', 'agent-1'],
-				['from_phone_numbers', '+1111111111'],
-				['from_phone_numbers', '+1222222222'],
-				['webhook_url', 'https://example.com/hook'],
-				['retry_config', JSON.stringify({ max_attempts: 3 })],
+				{ name: 'agent_id', value: 'agent-1' },
+				{ name: 'from_phone_numbers', value: '+1111111111' },
+				{ name: 'from_phone_numbers', value: '+1222222222' },
+				{ name: 'webhook_url', value: 'https://example.com/hook' },
+				{ name: 'retry_config', value: JSON.stringify({ max_attempts: 3 }) },
 			]),
 		);
-		appendSpy.mockRestore();
+		const fileField = fields.find((f) => f.name === 'file');
+		expect(fileField?.value).toContain('name,phone\nJane,+1234567890');
 	});
 
 	it('schedule normalizes a trailing Z offset to +00:00', async () => {
-		const appendSpy = jest.spyOn(FormData.prototype, 'append');
-		const { ctx } = createContext({
+		const { ctx, httpRequestWithAuthentication } = createContext({
 			resource: 'batch',
 			operation: 'schedule',
 			batchId: 'batch-1',
@@ -211,15 +228,17 @@ describe('Bolna.execute — batch resource', () => {
 
 		await node.execute.call(ctx);
 
-		const appendedFields = Object.fromEntries(appendSpy.mock.calls as Array<[string, string]>);
-		expect(appendedFields.scheduled_at).toBe('2026-01-01T09:00:00+00:00');
-		expect(appendedFields.bypass_call_guardrails).toBe('false');
-		appendSpy.mockRestore();
+		const fields = parseMultipartFields(httpRequestWithAuthentication.mock.calls[0][1]);
+		expect(fields).toEqual(
+			expect.arrayContaining([
+				{ name: 'scheduled_at', value: '2026-01-01T09:00:00+00:00' },
+				{ name: 'bypass_call_guardrails', value: 'false' },
+			]),
+		);
 	});
 
 	it('schedule leaves a non-Z offset unchanged', async () => {
-		const appendSpy = jest.spyOn(FormData.prototype, 'append');
-		const { ctx } = createContext({
+		const { ctx, httpRequestWithAuthentication } = createContext({
 			resource: 'batch',
 			operation: 'schedule',
 			batchId: 'batch-1',
@@ -229,10 +248,13 @@ describe('Bolna.execute — batch resource', () => {
 
 		await node.execute.call(ctx);
 
-		const appendedFields = Object.fromEntries(appendSpy.mock.calls as Array<[string, string]>);
-		expect(appendedFields.scheduled_at).toBe('2026-01-01T09:00:00+05:30');
-		expect(appendedFields.bypass_call_guardrails).toBe('true');
-		appendSpy.mockRestore();
+		const fields = parseMultipartFields(httpRequestWithAuthentication.mock.calls[0][1]);
+		expect(fields).toEqual(
+			expect.arrayContaining([
+				{ name: 'scheduled_at', value: '2026-01-01T09:00:00+05:30' },
+				{ name: 'bypass_call_guardrails', value: 'true' },
+			]),
+		);
 	});
 
 	it('get fetches the batch by id', async () => {
